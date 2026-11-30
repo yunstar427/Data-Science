@@ -39,7 +39,8 @@ python src/models.py       # 모델 비교만
 - `data/merged.csv` : 시간별(시각끝 기준) `demand`(MW) + 전국 8개 도시 평균 기상
   (`temp, humid, wind, sun, rad, rain, cloud`) + 달력(`date, hour, dow, holiday, offday`).
 - 출처: 전력거래소(KPX) 시간별 전국 전력수요량, 기상청 ASOS 시간자료.
-  원자료에서 다시 만들려면 `data/raw/` 에 ZIP/CSV를 두고 `python src/prepare_data.py`.
+- **원본 데이터(ZIP)** 는 `data/raw/` 에 포함돼 있습니다
+  (`전국_기상데이터.zip`, `전력수요_자료.zip`). `python src/prepare_data.py` 로 `merged.csv` 를 재생성할 수 있습니다.
 
 ## 모델
 - **기준선(naive)**: 전주 같은 시각 수요.
