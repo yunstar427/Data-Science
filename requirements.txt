@@ -5,3 +5,4 @@ scikit-learn>=1.3
 holidays>=0.40
 matplotlib>=3.7
 optuna>=3.0
+jinja2>=3.0        # 노트북 표 색상(pandas Styler)

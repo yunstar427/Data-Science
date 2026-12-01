@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-원자료 → data/merged.csv 재생성 (선택).
-data/raw/ 에 아래 둘(또는 압축 해제한 폴더)을 두고 실행:
-  - KPX 시간별 전국 전력수요량 CSV들 (연도별)
-  - 기상청 ASOS 시간자료 CSV들 (연도별, cp949)
+원자료 → data/merged.csv 재생성.
+data/raw/ 의 ZIP 두 개(또는 압축을 푼 폴더)를 읽는다:
+  - 전력수요_자료.zip   : KPX 시간별 전국 전력수요량 CSV (연도별)
+  - 전국_기상데이터.zip : 기상청 ASOS 시간자료 CSV (연도별, cp949)
+노트북(notebooks/analysis.ipynb 1장)과 같은 방법으로 정리하므로 결과가 노트북과 같다.
 동봉된 merged.csv 가 이미 있으면 이 단계는 건너뛰어도 된다.
 사용:  python src/prepare_data.py
 """
@@ -32,17 +33,30 @@ def _read_kr(path_or_bytes, **kw):
     raise ValueError(f"인코딩 판별 실패: {path_or_bytes}")
 
 
+def _zip_name(info):
+    """ZIP 안 파일명 복원: 윈도우에서 만든 ZIP 은 한글 이름이 cp949 로 들어 있다."""
+    if info.flag_bits & 0x800:          # UTF-8 표시가 있으면 그대로
+        return info.filename
+    try:
+        return info.filename.encode("cp437").decode("cp949")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return info.filename
+
+
 def _iter_csvs(patterns):
-    """raw 폴더의 CSV 또는 ZIP 내부 CSV 를 (이름, 바이트) 로 순회."""
-    for p in sorted(glob.glob(str(RAW / "**" / "*"), recursive=True)):
-        low = p.lower()
-        if low.endswith(".csv") and any(k in p for k in patterns):
-            yield p, open(p, "rb").read()
-        elif low.endswith(".zip"):
+    """raw 폴더의 ZIP 내부 CSV 를 (이름, 바이트) 로 순회. ZIP 이 없으면 압축을 푼 CSV 를 읽는다."""
+    zips = sorted(RAW.glob("*.zip"))
+    if zips:
+        for p in zips:
             with zipfile.ZipFile(p) as z:
-                for n in z.namelist():
+                for info in sorted(z.infolist(), key=_zip_name):
+                    n = _zip_name(info)
                     if n.lower().endswith(".csv") and any(k in n for k in patterns):
-                        yield n, z.read(n)
+                        yield n, z.read(info)
+        return
+    for p in sorted(glob.glob(str(RAW / "**" / "*.csv"), recursive=True)):
+        if any(k in p for k in patterns):
+            yield p, open(p, "rb").read()
 
 
 def build_demand():
@@ -92,7 +106,7 @@ def main():
     hol = pd.to_datetime(list(holidays.KR(years=range(2020, 2027)).keys()))
     df["holiday"] = df["date"].isin(hol).astype(int)
     df["offday"] = ((df.dow >= 5) | (df.holiday == 1)).astype(int)
-    df = df[df.index < "2026-01-01"].round(2)
+    df = df[df.index < "2026-01-01"]
     df.index.name = "datetime"
     df.to_csv(cfg.MERGED, encoding="utf-8")
     print(f"merged.csv 생성: {df.shape} → {cfg.MERGED}")
