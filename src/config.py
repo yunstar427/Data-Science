@@ -53,6 +53,10 @@ C = dict(ink="#1B2333", navy="#14213D", amber="#F5A300", teal="#2A9D8F",
          coral="#E76F51", slate="#5C6B80", grey="#9AA4BA", blue="#1f5ac8", grid="#DDE2E8")
 
 # 튜닝한 LightGBM 파라미터 — 튜닝 목표 RMSPE (notebooks/analysis_RMSPE.ipynb / python src/tune.py --target rmspe)
-LGBM_TUNED_RMSPE = None                   # 튜닝 후 채움
+# (Optuna 결과, 2020–2024 연도별 교차검증 RMSPE 2.395%)
+LGBM_TUNED_RMSPE = dict(learning_rate=0.031415833694907955, num_leaves=15, min_child_samples=25,
+                        subsample=0.7758628696699379, colsample_bytree=0.6164149787563769,
+                        reg_lambda=0.15143450813235682, objective="l2", n_estimators=4781,
+                        subsample_freq=1, random_state=42, verbose=-1)
 
 TUNED = {"MAPE": "LGBM_TUNED", "RMSPE": "LGBM_TUNED_RMSPE"}   # 실험 → 파라미터 이름

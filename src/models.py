@@ -194,7 +194,8 @@ def run(exp=cfg.EXPERIMENT, params=None):
     if with_rmspe:
         print("\n[모델] 튜닝 목표 MAPE vs RMSPE (2025)")
         print(both.round(3).to_string())
-    print("[모델] 저장 →", out / "모델비교_결과.csv", "|", out / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv")
+    rel = out.relative_to(cfg.ROOT)
+    print("[모델] 저장 →", rel / "모델비교_결과.csv", "|", rel / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv")
     return result
 
 
