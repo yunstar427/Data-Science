@@ -1,8 +1,9 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-outputs/figures/
-outputs/tables/
+# 보조 그림·표 (실행하면 생성)
+outputs/**/figures/
+outputs/**/tables/
 # data/raw 는 원본 ZIP 과 설명만 추적(추출된 CSV/폴더는 제외)
 data/raw/*
 !data/raw/*.zip

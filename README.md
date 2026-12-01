@@ -60,19 +60,46 @@
 - **연휴 길이 파생변수** (LightGBM 기본 파라미터): 시간별 1.71% → 1.63%, 공휴일 3.76% → 2.72%,
   2025 추석 10/6 하루 오차 10.4% → 5.2%.
 
+## 실험: 튜닝 목표를 RMSPE로 (`notebooks/analysis_RMSPE.ipynb`)
+전력수요는 크게 틀릴수록 운영 부담이 커서, **튜닝 목표만 RMSPE**(√오차율² 평균, 큰 오차에 더 큰 벌점)로 바꿔 같은 과정을 다시 했습니다.
+데이터·변수·분할·탐색 범위·교차검증·Optuna 50회·seed는 같고, **튜닝 점수와 early stopping 기준만 RMSPE**입니다. 결과는 `outputs/RMSPE/`.
+
+| 2025년 검증 | MAPE | RMSPE | 공휴일 MAPE | 공휴일 RMSPE | 최대 \|오차\| | \|오차\|≥5% 시간 |
+|---|---|---|---|---|---|---|
+| 튜닝 목표 MAPE (위 최종 결과) | 1.515 | 2.103 | 2.720 | 3.673 | **13.2** | 268 |
+| 튜닝 목표 RMSPE | **1.491** | **2.080** | **2.575** | **3.608** | 14.2 | **246** |
+
+| 2020–2024 교차검증 | MAPE | RMSPE |
+|---|---|---|
+| 튜닝 목표 MAPE | **1.672** | **2.392** |
+| 튜닝 목표 RMSPE | 1.680 | 2.395 |
+
+- RMSPE 튜닝은 정규화가 훨씬 약하고(`reg_lambda` 8.7 → 0.15) 트리가 더 얕은(`num_leaves` 23 → 15) 조합을 골랐습니다.
+- 2025년에는 대부분 지표가 조금 좋아졌지만(MAPE −0.02%p, 공휴일 MAPE −0.15%p), **최대 오차는 커졌고**(6/3 선거일 14시 14.2%),
+  **학습 기간 교차검증에서는 두 모델이 사실상 같습니다**(RMSPE로도 MAPE 모델이 근소하게 나음). 2025년의 작은 차이는 우연한 범위로 봅니다.
+- **결론**: 튜닝 목표만 바꿔서는 큰 오차가 의미 있게 줄지 않습니다. 튜닝은 학습 방식(MW 단위 제곱오차)을 그대로 두고 설정만 고르기 때문입니다.
+  그래서 최종 모델은 위의 MAPE 튜닝 모델로 둡니다. 큰 오차를 직접 줄이려면 학습 손실 자체(1/수요² 가중)나 공휴일 처리를 바꿔야 합니다.
+
 ## 결과 파일
+결과는 **튜닝 목표(실험)별 폴더**로 나눠 저장합니다. 새 실험이 기존 결과를 덮어쓰지 않습니다.
+- `outputs/공통/` — 모델과 무관한 결과(설명변수 요약표, 그래프 2~4, EDA). 어떤 실험이든 같음
+- `outputs/MAPE/` — **튜닝 목표 = MAPE**인 모델(이 README의 최종 결과)의 모델 비교·시간별 예측·그래프 1
+- `outputs/RMSPE/` — **튜닝 목표 = RMSPE**인 모델(위 실험)의 같은 구성 + `MAPE모델_vs_RMSPE모델.csv`
+
 | 파일 | 내용 |
 |---|---|
 | `notebooks/analysis.ipynb` | 분석 노트북(설명 + 코드). 위에서부터 실행하면 아래 결과 파일을 모두 다시 만듦 |
 | `notebooks/analysis_executed.ipynb` | 위 노트북을 끝까지 실행한 **결과 보관본**(표·그래프 포함, 실행 없이 바로 보기) |
-| `outputs/모델비교_결과.csv` | 모델별 2025 MAPE (위 최종 결과 표) |
-| `outputs/2025_시간별_실제_예측.csv` | 2025년 시간별 실제 수요와 모델별 예측값(naive·선형회귀·LightGBM·튜닝 LightGBM) |
-| `outputs/일별_설명변수_전력수요.csv` | 하루 한 줄: 공휴일·쉬는 날·연휴 길이/위치·연속공휴일수, 평균기온·냉/난방도일·습도·일사·강수, 일평균·일최대 수요 |
-| `outputs/월별_요약.csv` | 월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요 |
-| `outputs/그래프1_월별/그래프1_2025-01~12.png` | 2025년 **매일 시간별 실제 vs 예측(튜닝 LightGBM)**, 예측 오차(%), 냉·난방도일, 연휴 — 한 달에 한 장(12장, y축 통일) |
-| `outputs/그래프2_월별_수요_도일.png` | 2020–2025 월별 수요와 냉·난방도일 |
-| `outputs/그래프3_기온_수요.png` | 기온–수요 U자형(평일/쉬는 날), 냉·난방 기준온도 |
-| `outputs/그래프4_연휴_수요.png` | 쉬는 날 길이·위치별 수요 수준(같은 달 평일 = 100) |
+| `notebooks/analysis_RMSPE.ipynb` / `analysis_RMSPE_executed.ipynb` | 튜닝 목표 RMSPE 실험 노트북 / 그 실행 결과 보관본 |
+| `outputs/MAPE/모델비교_결과.csv` | 모델별 2025 MAPE (위 최종 결과 표) |
+| `outputs/MAPE/2025_시간별_실제_예측.csv` | 2025년 시간별 실제 수요와 모델별 예측값(naive·선형회귀·LightGBM·튜닝 LightGBM) |
+| `outputs/공통/일별_설명변수_전력수요.csv` | 하루 한 줄: 공휴일·쉬는 날·연휴 길이/위치·연속공휴일수, 평균기온·냉/난방도일·습도·일사·강수, 일평균·일최대 수요 |
+| `outputs/공통/월별_요약.csv` | 월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요 |
+| `outputs/MAPE/그래프1_월별/그래프1_2025-01~12.png` | 2025년 **매일 시간별 실제 vs 예측(튜닝 LightGBM)**, 예측 오차(%), 냉·난방도일, 연휴 — 한 달에 한 장(12장, y축 통일) |
+| `outputs/RMSPE/` | 튜닝 목표 RMSPE 모델의 `모델비교_결과.csv`(MAPE·RMSPE·최대 \|오차\|), `2025_시간별_실제_예측.csv`, `그래프1_월별/`, `MAPE모델_vs_RMSPE모델.csv` |
+| `outputs/공통/그래프2_월별_수요_도일.png` | 2020–2025 월별 수요와 냉·난방도일 |
+| `outputs/공통/그래프3_기온_수요.png` | 기온–수요 U자형(평일/쉬는 날), 냉·난방 기준온도 |
+| `outputs/공통/그래프4_연휴_수요.png` | 쉬는 날 길이·위치별 수요 수준(같은 달 평일 = 100) |
 
 그래프는 표(CSV)만 있으면 몇 초 만에 다시 그릴 수 있습니다(원본 데이터 불필요):
 ```bash
@@ -92,28 +119,32 @@ pip install -r requirements.txt
 
 ### 노트북 (설명과 함께 보기)
 `notebooks/analysis.ipynb`를 열어 위에서부터 실행합니다.
-- 처음 실행할 때 `data/raw/`의 ZIP을 자동으로 풀고, 결과를 `outputs/`에 저장합니다.
+- 처음 실행할 때 `data/raw/`의 ZIP을 자동으로 풀고, 결과를 `outputs/공통/`, `outputs/MAPE/`에 저장합니다.
 - 전체 약 25분(대부분 3-8 튜닝). 3-8 셀의 `RUN_TUNING = False`로 바꾸면 2분 안팎이며 결과는 같습니다.
 
 ### 스크립트 (결과만 빠르게 다시 만들기)
 ```bash
 python run_all.py
 ```
-약 1분. EDA → 모델 비교(튜닝 파라미터 포함) → 요약표 → 그래프 순서로 `outputs/`를 다시 만듭니다.
+약 1분. EDA → 모델 비교(튜닝 파라미터 포함) → 요약표 → 그래프 순서로 `outputs/공통/`, `outputs/MAPE/`를 다시 만듭니다.
 튜닝까지 처음부터 다시 하려면(약 20–25분):
 ```bash
 python run_all.py --tune
 ```
+튜닝 목표 RMSPE 실험(`outputs/RMSPE/`)은 `--exp RMSPE`를 붙입니다(튜닝까지 다시 하면 약 40분).
+```bash
+python run_all.py --exp RMSPE
+```
 단계별로 실행할 수도 있습니다.
 ```bash
 python src/prepare_data.py   # 원본 ZIP → data/merged.csv
-python src/eda.py            # 탐색적 분석 → outputs/tables/eda_stats.json, outputs/figures/
-python src/models.py         # 모델 비교 → outputs/모델비교_결과.csv, outputs/2025_시간별_실제_예측.csv
-python src/tables.py         # 요약표 → outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv
-python src/plot_outputs.py   # 그래프 → outputs/그래프*.png
-python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/tuning_result.json
+python src/eda.py            # 탐색적 분석 → outputs/공통/tables/eda_stats.json, outputs/공통/figures/
+python src/models.py         # 모델 비교 → outputs/MAPE/모델비교_결과.csv, outputs/MAPE/2025_시간별_실제_예측.csv  (--exp RMSPE)
+python src/tables.py         # 요약표 → outputs/공통/일별_설명변수_전력수요.csv, outputs/공통/월별_요약.csv
+python src/plot_outputs.py   # 그래프 → outputs/MAPE/그래프1_월별/, outputs/공통/그래프2~4  (--exp RMSPE)
+python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/MAPE/tables/tuning_result.json  (--target rmspe)
 ```
-`outputs/figures/`, `outputs/tables/`는 보조 그림·표라 저장소에는 올리지 않습니다(실행하면 생성).
+각 폴더의 `figures/`, `tables/`는 보조 그림·표라 저장소에는 올리지 않습니다(실행하면 생성).
 
 ## 폴더 구조
 ```
@@ -134,8 +165,13 @@ python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/t
 │   └─ raw/                 # 원본 ZIP(기상청 ASOS, 전력거래소 전력수요)
 ├─ notebooks/
 │   ├─ analysis.ipynb           # 분석 노트북(설명 + 코드)
-│   └─ analysis_executed.ipynb  # 실행 결과 보관본
+│   ├─ analysis_executed.ipynb  # 실행 결과 보관본
+│   ├─ analysis_RMSPE.ipynb     # 튜닝 목표 RMSPE 실험
+│   └─ analysis_RMSPE_executed.ipynb
 └─ outputs/                 # 결과 표(CSV)·그래프(PNG) — 노트북·run_all.py 가 같은 파일을 만듦
+    ├─ 공통/                # 모델과 무관: 설명변수 요약표, 그래프 2~4
+    ├─ MAPE/                # 튜닝 목표 MAPE 모델: 모델 비교, 시간별 예측, 그래프 1(월별 12장)
+    └─ RMSPE/               # 튜닝 목표 RMSPE 모델: 같은 구성 + MAPE모델_vs_RMSPE모델.csv
 ```
 
 ## 데이터
@@ -157,8 +193,8 @@ python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/t
 - 매일 0시에 그날 24시간을 예측하는 상황을 가정해, 과거 수요는 그 시점에 이미 알 수 있는 24·168시간 전 값만 씁니다.
 
 ## 다음 단계
-- **공휴일 처리** (남은 오차의 주원인): "평일 다음 공휴일" 표시, 공휴일에는 직전 쉬는 날 수요 참고,
-  공휴일 학습 가중치, 공휴일 오차를 함께 줄이는 튜닝 목표.
+- **공휴일 처리** (남은 오차의 주원인): "평일 다음 공휴일" 표시, 공휴일에는 직전 쉬는 날 수요 참고, 공휴일 학습 가중치.
+- **학습 손실을 RMSPE에 맞추기**: 튜닝 목표만 RMSPE로 바꾼 실험은 효과가 작았으므로, 학습에 1/수요² 가중치를 줘 오차율²을 직접 줄이는 방법.
 - **태양광 설비용량 자료**: 자가용·비계량 태양광의 월별 설비용량 × 일사량으로 추정 자가발전량을 만들어 반영
   (3–4월 과대예측 치우침과 이후 연도 예측에 도움 예상).
 - 기상청 단기예보 연동, 매일 자동 보고(별도 프로젝트).

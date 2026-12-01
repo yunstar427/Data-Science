@@ -2,8 +2,8 @@
 """
 설명변수·전력수요 요약표 (노트북 3-1-1 과 같은 결과).
 저장:
-  outputs/일별_설명변수_전력수요.csv   하루 한 줄: 달력·연휴·기상·냉/난방도일 + 일평균/일최대 수요
-  outputs/월별_요약.csv               월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요
+  outputs/공통/일별_설명변수_전력수요.csv   하루 한 줄: 달력·연휴·기상·냉/난방도일 + 일평균/일최대 수요
+  outputs/공통/월별_요약.csv               월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요
 사용:  python src/tables.py
 """
 import numpy as np
@@ -48,9 +48,9 @@ def run():
     m = pd.concat([tr, te])
     t = daily_table(m)
     mt = monthly_table(t)
-    t.rename(columns=UNITS).round(1).to_csv(cfg.OUT / "일별_설명변수_전력수요.csv", encoding="utf-8-sig")
-    mt.round(1).to_csv(cfg.OUT / "월별_요약.csv", encoding="utf-8-sig")
-    print(f"[표] 일별 {len(t):,}일, 월별 {len(mt)}개월 →", cfg.OUT)
+    t.rename(columns=UNITS).round(1).to_csv(cfg.COMMON / "일별_설명변수_전력수요.csv", encoding="utf-8-sig")
+    mt.round(1).to_csv(cfg.COMMON / "월별_요약.csv", encoding="utf-8-sig")
+    print(f"[표] 일별 {len(t):,}일, 월별 {len(mt)}개월 →", cfg.COMMON)
 
 
 if __name__ == "__main__":
