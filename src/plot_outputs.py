@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """outputs/ 의 결과 표(CSV)를 그래프(PNG)로 바꿉니다. 원본 데이터·노트북 실행 없이 몇 초면 끝납니다.
 
-입력:  outputs/공통/일별_설명변수_전력수요.csv, outputs/공통/월별_요약.csv, outputs/MAPE/2025_시간별_실제_예측.csv
-출력:  outputs/MAPE/그래프1_월별/그래프1_2025-01.png … 2025-12.png
+입력:  outputs/공통/일별_설명변수_전력수요.csv, outputs/공통/월별_요약.csv, outputs/<실험>/2025_시간별_실제_예측.csv
+출력:  outputs/<실험>/그래프1_월별/그래프1_2025-01.png … 2025-12.png   (<실험> = MAPE 또는 RMSPE)
          한 달에 한 장(12장): 매일 시간별 실제 수요 vs 예측 수요, 예측 오차, 냉·난방도일, 연휴
        outputs/공통/그래프2_월별_수요_도일.png … 그래프4_연휴_수요.png
 
-실행:  python src/plot_outputs.py                    (예측값 = 튜닝한 LightGBM)
+실행:  python src/plot_outputs.py                    (예측값 = MAPE 로 튜닝한 LightGBM)
+       python src/plot_outputs.py --exp RMSPE        (예측값 = RMSPE 로 튜닝한 LightGBM → outputs/RMSPE/)
        python src/plot_outputs.py --model ols_lag    (다른 모델의 예측값으로 그리기)
 """
 import argparse
@@ -20,7 +21,7 @@ from matplotlib import font_manager
 import config as cfg
 
 COMMON = cfg.COMMON      # 설명변수 요약표·그래프 2~4 (모델과 무관)
-EXP = cfg.EXP            # 시간별 예측·그래프 1 (튜닝 목표별 실험 폴더, 현재 MAPE)
+EXP = cfg.EXP            # 시간별 예측·그래프 1 의 기본 실험 폴더 (MAPE). --exp 로 바꿈
 HDD_BASE, CDD_BASE = 14.0, 19.5   # 노트북 2-3에서 찾은 난방/냉방 기준온도 (src/config.py 와 같음)
 
 # 색: 파랑=평일·최대수요·난방, 주황=쉬는날·평균수요, 빨강=냉방, 회색=주말·배경
@@ -58,9 +59,9 @@ MODEL_NAMES = {"gbm_tuned": "LightGBM(튜닝)", "gbm": "LightGBM", "gbm_nolag": 
                "ols": "선형회귀", "naive": "전주 같은 시각"}
 
 
-def load_hourly():
+def load_hourly(exp_dir=None):
     """시간별 실제·예측 수요. datetime 은 '그 시각까지 1시간'의 끝 시각(1시~24시 표기)"""
-    hr = pd.read_csv(EXP / "2025_시간별_실제_예측.csv", encoding="utf-8-sig", parse_dates=["datetime"], index_col="datetime")
+    hr = pd.read_csv((exp_dir or EXP) / "2025_시간별_실제_예측.csv", encoding="utf-8-sig", parse_dates=["datetime"], index_col="datetime")
     return hr
 
 
@@ -72,7 +73,7 @@ def hourly_limits(hr, model):
     return dict(demand=(np.floor(v.min() / 5) * 5 - 5, np.ceil(v.max() / 5) * 5 + 3), err=(-e, e))
 
 
-def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
+def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned", exp="MAPE"):
     """① 한 달: 매일 시간별 실제 vs 예측 수요 / 예측 오차(%) / 냉·난방도일 / 연휴 (같은 시간 축)"""
     h = hr[(hr.index - pd.Timedelta("1h")).month == month]
     year = (h.index[0] - pd.Timedelta("1h")).year
@@ -81,7 +82,11 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
     y = dt.reindex(days)
     err = (h[model] - h["demand"]) / h["demand"] * 100
     mape = err.abs().mean()
+    rmspe = float(np.sqrt((err ** 2).mean()))
+    show_rmspe = exp == "RMSPE"                     # RMSPE 실험 그래프에는 RMSPE 도 표시
     name = MODEL_NAMES.get(model, model)
+    if model == "gbm_tuned" and exp != "MAPE":
+        name = f"LightGBM(튜닝·목표 {exp})"
 
     fig, axes = plt.subplots(4, 1, figsize=(15, 9.6), sharex=True,
                              gridspec_kw={"height_ratios": [3.2, 1.3, 1.2, 0.9], "hspace": 0.1})
@@ -104,7 +109,7 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
                 ha="center", va="bottom", fontsize=8.5, color=C_INK)
     ax.set_ylabel("시간별 전력수요 (GW)", color=C_MUTED)
     ax.set_title(f"{year}년 {month}월 시간별 전력수요 — 실제 vs 예측", loc="left", fontsize=13, color=C_INK, pad=24)
-    ax.text(0, 1.02, f"예측 모델 {name}  ·  월 MAPE {mape:.2f}%  ·  월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  "
+    ax.text(0, 1.02, f"예측 모델 {name}  ·  월 MAPE {mape:.2f}%{f'  ·  RMSPE {rmspe:.2f}%' if show_rmspe else ''}  ·  월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  "
             f"쉬는 날 {int(y['쉬는날'].sum())}일 (회색 띠)", transform=ax.transAxes, fontsize=9, color=C_MUTED, va="bottom")
     ax.legend(loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
 
@@ -124,6 +129,7 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
             "＋ 예측이 높음\n"
             "－ 예측이 낮음\n\n"
             f"이달 MAPE {mape:.2f}%\n"
+            + (f"이달 RMSPE {rmspe:.2f}%\n" if show_rmspe else "") +
             f"이달 평균 {err.mean():+.2f}%\n"
             f"▼ 일 MAPE 최대\n   {wd.day}일 {day_mape.max():.1f}%",
             transform=ax.transAxes, fontsize=8.5, color=C_MUTED, va="top", linespacing=1.35)
@@ -307,6 +313,8 @@ def fig_holiday(dt):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--exp", default=cfg.EXPERIMENT, choices=cfg.EXPERIMENTS,
+                    help="그래프 ①의 실험(튜닝 목표) 폴더 (기본 MAPE)")
     ap.add_argument("--model", default="gbm_tuned", choices=list(MODEL_NAMES),
                     help="그래프 ①에 예측값으로 그릴 모델 (기본 gbm_tuned = 튜닝한 LightGBM)")
     args = ap.parse_args()
@@ -314,17 +322,18 @@ def main():
     plt.switch_backend("Agg")   # 화면 없이 파일로만 저장
     set_korean_font()
     dt, mt = load()
-    hr = load_hourly()
+    exp_dir = cfg.exp_dir(args.exp)
+    hr = load_hourly(exp_dir)
     year = (hr.index[0] - pd.Timedelta("1h")).year
 
-    month_dir = EXP / "그래프1_월별"
+    month_dir = exp_dir / "그래프1_월별"
     month_dir.mkdir(exist_ok=True)
     lim, dlim = hourly_limits(hr, args.model), daily_limits(dt, year)
     for month in range(1, 13):
-        fig = fig_hourly_month(hr, dt, month, lim, dlim, args.model)
+        fig = fig_hourly_month(hr, dt, month, lim, dlim, args.model, args.exp)
         fig.savefig(month_dir / f"그래프1_{year}-{month:02d}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
-    print(f"저장: {month_dir} ({year}년 월별 12장, 예측 = {MODEL_NAMES[args.model]})")
+    print(f"저장: {month_dir} ({year}년 월별 12장, 예측 = {MODEL_NAMES[args.model]}, 실험 {args.exp})")
 
     figs = {
         "그래프2_월별_수요_도일.png": fig_monthly(mt),
