@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """outputs/ 의 결과 표(CSV)를 그래프(PNG)로 바꿉니다. 원본 데이터·노트북 실행 없이 몇 초면 끝납니다.
 
-입력:  outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv
-출력:  outputs/그래프1_월별/그래프1_2025-01.png … 2025-12.png  (한 달에 한 장, 12장)
+입력:  outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv, outputs/2025_시간별_실제_예측.csv
+출력:  outputs/그래프1_월별/그래프1_2025-01.png … 2025-12.png
+         한 달에 한 장(12장): 매일 시간별 실제 수요 vs 예측 수요, 예측 오차, 냉·난방도일, 연휴
        outputs/그래프2_월별_수요_도일.png … 그래프4_연휴_수요.png
 
-실행:  python src/plot_outputs.py            (그래프 1의 연도 기본값 2025)
-       python src/plot_outputs.py --year 2024
+실행:  python src/plot_outputs.py                    (예측값 = 튜닝한 LightGBM)
+       python src/plot_outputs.py --model ols_lag    (다른 모델의 예측값으로 그리기)
 """
 import argparse
 import pathlib
@@ -48,6 +49,105 @@ def load():
     mt = pd.read_csv(OUT / "월별_요약.csv", encoding="utf-8-sig", index_col="월")
     mt.index = pd.PeriodIndex(mt.index, freq="M").to_timestamp()
     return dt, mt
+
+
+MODEL_NAMES = {"gbm_tuned": "LightGBM(튜닝)", "gbm": "LightGBM", "gbm_nolag": "LightGBM(과거수요 제외)",
+               "ols_lag_log": "선형회귀(시차·로그)", "ols_lag": "선형회귀(시차)", "ols_log": "선형회귀(로그)",
+               "ols": "선형회귀", "naive": "전주 같은 시각"}
+
+
+def load_hourly():
+    """시간별 실제·예측 수요. datetime 은 '그 시각까지 1시간'의 끝 시각(1시~24시 표기)"""
+    hr = pd.read_csv(OUT / "2025_시간별_실제_예측.csv", encoding="utf-8-sig", parse_dates=["datetime"], index_col="datetime")
+    return hr
+
+
+def hourly_limits(hr, model):
+    """12장의 y축을 같게 맞추기 위한 범위"""
+    v = pd.concat([hr["demand"], hr[model]]) / 1000
+    err = (hr[model] - hr["demand"]) / hr["demand"] * 100
+    e = max(5, np.ceil(err.abs().quantile(0.999) / 5) * 5)
+    return dict(demand=(np.floor(v.min() / 5) * 5 - 5, np.ceil(v.max() / 5) * 5 + 3), err=(-e, e))
+
+
+def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
+    """① 한 달: 매일 시간별 실제 vs 예측 수요 / 예측 오차(%) / 냉·난방도일 / 연휴 (같은 시간 축)"""
+    h = hr[(hr.index - pd.Timedelta("1h")).month == month]
+    year = (h.index[0] - pd.Timedelta("1h")).year
+    t = h.index - pd.Timedelta("30min")             # 각 시간 구간의 가운데에 점을 찍음
+    days = pd.date_range(f"{year}-{month:02d}-01", periods=pd.Period(f"{year}-{month:02d}").days_in_month, freq="D")
+    y = dt.reindex(days)
+    err = (h[model] - h["demand"]) / h["demand"] * 100
+    mape = err.abs().mean()
+    name = MODEL_NAMES.get(model, model)
+
+    fig, axes = plt.subplots(4, 1, figsize=(15, 9.6), sharex=True,
+                             gridspec_kw={"height_ratios": [3.2, 1.3, 1.2, 0.9], "hspace": 0.1})
+    for d in y.index[y["쉬는날"] == 1]:
+        for a in axes:
+            a.axvspan(d, d + pd.Timedelta("1D"), color="#eef0f3", zorder=0, lw=0)
+    for a in axes:                                   # 하루 경계선
+        for d in days[1:]:
+            a.axvline(d, color="#e5e7eb", lw=0.6, zorder=0)
+
+    ax = axes[0]
+    ax.plot(t, h["demand"] / 1000, color=C_BLUE, lw=1.5, label="실제 수요")
+    ax.plot(t, h[model] / 1000, color=C_ORANGE, lw=1.3, ls=(0, (4, 1.5)), label=f"예측 수요\n{name}")
+    ax.set_ylim(*lim["demand"])
+    for d, nm in y.loc[y["공휴일명"].fillna("") != "", "공휴일명"].items():
+        ax.text(d + pd.Timedelta("12h"), lim["demand"][1] - 1, nm, rotation=90, ha="center", va="top", fontsize=8.5, color=C_INK)
+    top = h["demand"].idxmax()
+    ax.annotate(f"최대 {h.loc[top, 'demand'] / 1000:.1f}GW ({(top - pd.Timedelta('1h')).day}일 {top.hour if top.hour else 24}시)",
+                (top - pd.Timedelta("30min"), h.loc[top, "demand"] / 1000), xytext=(0, 8), textcoords="offset points",
+                ha="center", va="bottom", fontsize=8.5, color=C_INK)
+    ax.set_ylabel("시간별 전력수요 (GW)", color=C_MUTED)
+    ax.set_title(f"{year}년 {month}월 시간별 전력수요 — 실제 vs 예측", loc="left", fontsize=13, color=C_INK, pad=24)
+    ax.text(0, 1.02, f"예측 모델 {name}  ·  월 MAPE {mape:.2f}%  ·  월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  "
+            f"쉬는 날 {int(y['쉬는날'].sum())}일 (회색 띠)", transform=ax.transAxes, fontsize=9, color=C_MUTED, va="bottom")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
+
+    ax = axes[1]
+    ax.axhline(0, color=C_MUTED, lw=0.8)
+    ax.fill_between(t, err, 0, color=C_GRAY, lw=0, step="mid")
+    ax.plot(t, err, color="#5b6470", lw=0.6, drawstyle="steps-mid")
+    worst = err.groupby((h.index - pd.Timedelta("1h")).normalize()).apply(lambda e: e.abs().mean())
+    wd = worst.idxmax()
+    ax.annotate(f"오차 가장 큰 날 {wd.day}일\n(일평균 {worst.max():.1f}%)", (wd + pd.Timedelta("12h"), lim["err"][1] * 0.9),
+                ha="center", va="top", fontsize=8.5, color=C_INK,
+                bbox=dict(facecolor="white", edgecolor="#c8cdd4", boxstyle="round,pad=0.25", alpha=0.95), zorder=5)
+    ax.set_ylim(*lim["err"])
+    ax.set_ylabel("예측 오차 (%)", color=C_MUTED)
+    ax.text(1.005, 0.95, "＋ 예측이 높음\n－ 예측이 낮음", transform=ax.transAxes, fontsize=8.5, color=C_MUTED, va="top")
+
+    noon = y.index + pd.Timedelta("12h")
+    ax = axes[2]
+    ax.bar(noon, y["난방도일HDD"], width=0.7, color=C_BLUE, label="난방도일 HDD")
+    ax.bar(noon, y["냉방도일CDD"], width=0.7, bottom=y["난방도일HDD"], color=C_RED, label="냉방도일 CDD")
+    ax.set_ylim(*dlim["degree"])
+    ax.set_ylabel("도일 (℃)", color=C_MUTED)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
+
+    ax = axes[3]
+    off = y[y["쉬는날"] == 1]
+    ax.bar(off.index + pd.Timedelta("12h"), off["연휴길이"], width=0.7, color=np.where(off["공휴일"] == 1, C_ORANGE, C_GRAY))
+    for d, v in off.loc[off["연휴며칠째"] == 1, "연휴길이"].items():
+        ax.text(d + pd.Timedelta("12h"), v + 0.3, f"{int(v)}일", ha="center", va="bottom", fontsize=8.5, color=C_INK)
+    ax.set_ylim(*dlim["run"])
+    ax.set_ylabel("연휴(일)", color=C_MUTED)
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=C_GRAY), plt.Rectangle((0, 0), 1, 1, color=C_ORANGE)],
+              labels=["주말", "공휴일"], loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
+
+    for a in axes:
+        tidy(a)
+        a.grid(axis="x", visible=False)
+    ax.set_xlim(days[0], days[-1] + pd.Timedelta("1D"))
+    ax.set_xticks(noon, [f"{d.day}\n{w}" for d, w in zip(y.index, y["요일"])])
+    ax.tick_params(axis="x", length=0)
+    for lbl, is_off in zip(ax.get_xticklabels(), y["쉬는날"]):
+        if is_off == 1:
+            lbl.set_color(C_INK)
+            lbl.set_fontweight("bold")
+    return fig
 
 
 def daily_limits(dt, year):
@@ -198,21 +298,24 @@ def fig_holiday(dt):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--year", type=int, default=2025, help="그래프 ①에 그릴 연도 (기본 2025)")
+    ap.add_argument("--model", default="gbm_tuned", choices=list(MODEL_NAMES),
+                    help="그래프 ①에 예측값으로 그릴 모델 (기본 gbm_tuned = 튜닝한 LightGBM)")
     args = ap.parse_args()
 
     plt.switch_backend("Agg")   # 화면 없이 파일로만 저장
     set_korean_font()
     dt, mt = load()
+    hr = load_hourly()
+    year = (hr.index[0] - pd.Timedelta("1h")).year
 
     month_dir = OUT / "그래프1_월별"
     month_dir.mkdir(exist_ok=True)
-    lim = daily_limits(dt, args.year)
-    for month in sorted(dt[dt.index.year == args.year].index.month.unique()):
-        fig = fig_daily_month(dt, args.year, month, lim)
-        fig.savefig(month_dir / f"그래프1_{args.year}-{month:02d}.png", dpi=150, bbox_inches="tight")
+    lim, dlim = hourly_limits(hr, args.model), daily_limits(dt, year)
+    for month in range(1, 13):
+        fig = fig_hourly_month(hr, dt, month, lim, dlim, args.model)
+        fig.savefig(month_dir / f"그래프1_{year}-{month:02d}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
-    print(f"저장: {month_dir} ({args.year}년 월별 {month}장)")
+    print(f"저장: {month_dir} ({year}년 월별 12장, 예측 = {MODEL_NAMES[args.model]})")
 
     figs = {
         "그래프2_월별_수요_도일.png": fig_monthly(mt),
