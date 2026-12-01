@@ -2,17 +2,15 @@
 """outputs/ 의 결과 표(CSV)를 그래프(PNG)로 바꿉니다. 원본 데이터·노트북 실행 없이 몇 초면 끝납니다.
 
 입력:  outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv
-출력:  outputs/그래프1_일별_수요_도일_연휴.png … 그래프4_연휴_수요.png
+출력:  outputs/그래프1_월별/그래프1_2025-01.png … 2025-12.png  (한 달에 한 장, 12장)
+       outputs/그래프2_월별_수요_도일.png … 그래프4_연휴_수요.png
 
-실행:  python src/plot_outputs.py            (검증 연도 기본값 2025)
+실행:  python src/plot_outputs.py            (그래프 1의 연도 기본값 2025)
        python src/plot_outputs.py --year 2024
 """
 import argparse
 import pathlib
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -52,47 +50,71 @@ def load():
     return dt, mt
 
 
-def fig_daily(dt, year):
-    """① 한 해 하루하루: 수요 / 냉·난방도일 / 연휴 (같은 날짜 축)"""
+def daily_limits(dt, year):
+    """12장의 y축을 같게 맞추기 위한 범위 (달끼리 높이를 바로 비교할 수 있게)"""
     y = dt[dt.index.year == year]
-    fig, axes = plt.subplots(3, 1, figsize=(13, 8.5), sharex=True,
-                             gridspec_kw={"height_ratios": [3, 1.8, 1.1], "hspace": 0.12})
-    long_off = y[y["연휴길이"] >= 3]
-    for _, g in long_off.groupby((long_off.index.to_series().diff() != pd.Timedelta("1D")).cumsum()):
+    lo = np.floor(y["일평균수요(MW)"].min() / 1000 / 5) * 5 - 5
+    hi = np.ceil(y["일최대수요(MW)"].max() / 1000 / 5) * 5 + 5
+    dd = np.ceil(max(y["난방도일HDD"].max(), y["냉방도일CDD"].max()) / 5) * 5 + 2
+    return dict(demand=(lo, hi), degree=(0, dd), run=(0, max(8, y["연휴길이"].max() + 1)))
+
+
+def fig_daily_month(dt, year, month, lim):
+    """① 한 달 하루하루: 수요 / 냉·난방도일 / 연휴 (같은 날짜 축, 12장 모두 같은 y축)"""
+    y = dt[(dt.index.year == year) & (dt.index.month == month)]
+    fig, axes = plt.subplots(3, 1, figsize=(13, 7.2), sharex=True,
+                             gridspec_kw={"height_ratios": [3, 1.6, 1.1], "hspace": 0.1})
+    # 쉬는 날은 세 칸 모두에 회색 띠
+    for d in y.index[y["쉬는날"] == 1]:
         for a in axes:
-            a.axvspan(g.index.min() - pd.Timedelta("12h"), g.index.max() + pd.Timedelta("12h"), color="#eef0f3", zorder=0)
+            a.axvspan(d - pd.Timedelta("12h"), d + pd.Timedelta("12h"), color="#eef0f3", zorder=0, lw=0)
 
     ax = axes[0]
-    ax.plot(y.index, y["일최대수요(MW)"] / 1000, color=C_BLUE, lw=1.6, label="일최대수요")
-    ax.plot(y.index, y["일평균수요(MW)"] / 1000, color=C_ORANGE, lw=1.6, label="일평균수요")
-    for name, key in [("설 연휴", "설날"), ("추석 연휴", "추석")]:
-        d = y[y["공휴일명"].str.contains(key)]
-        if len(d):
-            ax.annotate(name, (d.index[len(d) // 2], d["일평균수요(MW)"].min() / 1000), xytext=(0, -22),
-                        textcoords="offset points", ha="center", fontsize=9, color=C_INK,
-                        arrowprops=dict(arrowstyle="-", color=C_MUTED, lw=0.8))
-    ax.set_ylim(y["일평균수요(MW)"].min() / 1000 - 8, None)
+    ax.plot(y.index, y["일최대수요(MW)"] / 1000, color=C_BLUE, lw=2, marker="o", ms=4.5, label="일최대수요")
+    ax.plot(y.index, y["일평균수요(MW)"] / 1000, color=C_ORANGE, lw=2, marker="o", ms=4.5, label="일평균수요")
+    ax.set_ylim(*lim["demand"])
+    # 공휴일 이름은 위쪽에 세로로
+    for d, name in y.loc[y["공휴일명"] != "", "공휴일명"].items():
+        ax.text(d, lim["demand"][1] - 1, name, rotation=90, ha="center", va="top", fontsize=8.5, color=C_INK)
+    # 이달 최대·최저 수요일에만 값 표시
+    for col, fn, dy, va in [("일최대수요(MW)", "idxmax", 6, "bottom"), ("일평균수요(MW)", "idxmin", -6, "top")]:
+        d = getattr(y[col], fn)()
+        ax.annotate(f"{y.loc[d, col] / 1000:.1f}", (d, y.loc[d, col] / 1000), xytext=(0, dy), textcoords="offset points",
+                    ha="center", va=va, fontsize=8.5, color=C_INK)
     ax.set_ylabel("전력수요 (GW)", color=C_MUTED)
-    ax.set_title(f"{year}년 일별 전력수요와 설명변수  (회색 띠 = 3일 이상 연휴)", loc="left", fontsize=12, color=C_INK, pad=10)
-    ax.legend(loc="upper left", frameon=False, ncol=2, fontsize=9)
+    ax.set_title(f"{year}년 {month}월 일별 전력수요와 설명변수", loc="left", fontsize=13, color=C_INK, pad=24)
+    ax.text(0, 1.02, f"월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  일평균수요 {y['일평균수요(MW)'].mean() / 1000:.1f}GW  ·  "
+            f"최대 {y['일최대수요(MW)'].max() / 1000:.1f}GW  ·  쉬는 날 {int(y['쉬는날'].sum())}일 (회색 띠)",
+            transform=ax.transAxes, fontsize=9, color=C_MUTED, va="bottom")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=9)
 
     ax = axes[1]
-    ax.bar(y.index, y["난방도일HDD"], width=1, color=C_BLUE, edgecolor="white", lw=0.3, label="난방도일 HDD")
-    ax.bar(y.index, y["냉방도일CDD"], width=1, color=C_RED, edgecolor="white", lw=0.3, label="냉방도일 CDD")
+    ax.bar(y.index, y["난방도일HDD"], width=0.7, color=C_BLUE, label="난방도일 HDD")
+    ax.bar(y.index, y["냉방도일CDD"], width=0.7, bottom=y["난방도일HDD"], color=C_RED, label="냉방도일 CDD")
+    ax.set_ylim(*lim["degree"])
     ax.set_ylabel("도일 (℃)", color=C_MUTED)
-    ax.legend(loc="upper center", frameon=False, ncol=2, fontsize=9)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=9)
 
     ax = axes[2]
     off = y[y["쉬는날"] == 1]
-    ax.bar(off.index, off["연휴길이"], width=1, color=np.where(off["공휴일"] == 1, C_ORANGE, C_GRAY), edgecolor="white", lw=0.3)
+    ax.bar(off.index, off["연휴길이"], width=0.7, color=np.where(off["공휴일"] == 1, C_ORANGE, C_GRAY))
+    # 연휴마다 첫날에만 길이 표시
+    first = off[off["연휴며칠째"] == 1]
+    for d, v in first["연휴길이"].items():
+        ax.text(d, v + 0.3, f"{int(v)}일", ha="center", va="bottom", fontsize=8.5, color=C_INK)
+    ax.set_ylim(*lim["run"])
     ax.set_ylabel("연휴(일)", color=C_MUTED)
-    ax.set_yticks([0, 2, 4, 6, 8])
     ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=C_GRAY), plt.Rectangle((0, 0), 1, 1, color=C_ORANGE)],
-              labels=["주말", "공휴일"], loc="upper left", frameon=False, ncol=2, fontsize=9)
+              labels=["주말", "공휴일"], loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=9)
+
     for a in axes:
         tidy(a)
-    axes[2].xaxis.set_major_locator(mdates.MonthLocator())
-    axes[2].xaxis.set_major_formatter(mdates.DateFormatter("%-m월"))
+    ax.set_xlim(y.index.min() - pd.Timedelta("16h"), y.index.max() + pd.Timedelta("16h"))
+    ax.set_xticks(y.index, [f"{d.day}\n{w}" for d, w in zip(y.index, y["요일"])])
+    for lbl, is_off in zip(ax.get_xticklabels(), y["쉬는날"]):
+        if is_off:
+            lbl.set_color(C_INK)
+            lbl.set_fontweight("bold")
     return fig
 
 
@@ -179,10 +201,20 @@ def main():
     ap.add_argument("--year", type=int, default=2025, help="그래프 ①에 그릴 연도 (기본 2025)")
     args = ap.parse_args()
 
+    plt.switch_backend("Agg")   # 화면 없이 파일로만 저장
     set_korean_font()
     dt, mt = load()
+
+    month_dir = OUT / "그래프1_월별"
+    month_dir.mkdir(exist_ok=True)
+    lim = daily_limits(dt, args.year)
+    for month in sorted(dt[dt.index.year == args.year].index.month.unique()):
+        fig = fig_daily_month(dt, args.year, month, lim)
+        fig.savefig(month_dir / f"그래프1_{args.year}-{month:02d}.png", dpi=150, bbox_inches="tight")
+        plt.close(fig)
+    print(f"저장: {month_dir} ({args.year}년 월별 {month}장)")
+
     figs = {
-        "그래프1_일별_수요_도일_연휴.png": fig_daily(dt, args.year),
         "그래프2_월별_수요_도일.png": fig_monthly(mt),
         "그래프3_기온_수요.png": fig_temp(dt),
         "그래프4_연휴_수요.png": fig_holiday(dt),
