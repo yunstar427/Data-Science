@@ -5,7 +5,7 @@
 모델: 기준선(naive), 선형회귀(±로그, ±과거수요), LightGBM(±과거수요, 기본/튜닝 파라미터).
 
 저장:
-  outputs/모델비교_결과.csv          모델별 MAPE (시간별·일 최대·평일·주말·공휴일·여름)
+  outputs/모델비교_결과.csv          모델별 MAPE(시간별·일 최대·평일·주말·공휴일·여름), MSPE·RMSPE·공휴일 RMSPE·|오차| 95%·최대 |오차|
   outputs/2025_시간별_실제_예측.csv   검증 연도 시간별 실제 수요와 모델별 예측값
   outputs/tables/*.csv              로그 전후, 연휴 변수 전후, 월별 MAPE, 오차 큰 날, 변수 중요도
   outputs/figures/05~07_*.png       모델 비교, 변수 중요도, 추석 주간
@@ -18,7 +18,7 @@ from sklearn.linear_model import LinearRegression
 
 import config as cfg
 import features as F
-from util import set_korean_font, mape
+from util import set_korean_font, mape, metric_row, METRIC_COLS
 
 PRED_COLS = ["naive", "ols", "ols_log", "ols_lag", "ols_lag_log", "gbm_nolag", "gbm", "gbm_tuned"]
 NAMES = {"naive": "기준선", "ols": "선형회귀", "ols_log": "선형회귀(로그)",
@@ -70,14 +70,7 @@ def run():
     masks = {"시간별": np.ones(len(te), bool), "평일": (te.offday == 0).values,
              "주말·휴일": (te.offday == 1).values, "공휴일만": (te.holiday == 1).values,
              "여름(7–8월)": te.month.isin([7, 8]).values}
-    rows = {}
-    for k in PRED_COLS:
-        p = te[k].values
-        r = {name: mape(p[mk], y[mk]) for name, mk in masks.items()}
-        peak = te.groupby("date").agg(a=("demand", "max"), q=(k, "max"))
-        r["일 최대"] = float((abs(peak.q - peak.a) / peak.a).mean() * 100)
-        rows[k] = r
-    result = pd.DataFrame(rows).T[["시간별", "일 최대", "평일", "주말·휴일", "공휴일만", "여름(7–8월)"]]
+    result = pd.DataFrame({k: metric_row(te, k, masks) for k in PRED_COLS}).T[METRIC_COLS]
     result.round(3).to_csv(cfg.OUT / "모델비교_결과.csv", encoding="utf-8-sig")
     te[["demand"] + PRED_COLS].round(0).astype(int).rename_axis("datetime").to_csv(
         cfg.OUT / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv", encoding="utf-8-sig")
@@ -140,7 +133,7 @@ def run():
     ax.legend(); ax.grid(alpha=0.3); fig.tight_layout()
     fig.savefig(cfg.FIG / "07_chuseok_week.png"); plt.close(fig)
 
-    print(f"\n[모델] {cfg.TEST_YEAR}년 MAPE(%)")
+    print(f"\n[모델] {cfg.TEST_YEAR}년 평가지표 (MAPE·RMSPE 등, %)")
     print(result.round(3).to_string())
     print(f"\n[모델] 로그 전후(ols_lag): {log_cmp.loc['ols_lag','시간별']:.3f}% → {log_cmp.loc['ols_lag_log','시간별']:.3f}%")
     print(f"[모델] 연휴변수 전후(LightGBM) 공휴일: {streak_cmp.loc['연휴변수_없음','공휴일']:.3f}% → "

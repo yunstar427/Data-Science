@@ -79,6 +79,7 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
     y = dt.reindex(days)
     err = (h[model] - h["demand"]) / h["demand"] * 100
     mape = err.abs().mean()
+    rmspe = float(np.sqrt((err ** 2).mean()))   # 큰 오차에 더 큰 벌점
     name = MODEL_NAMES.get(model, model)
 
     fig, axes = plt.subplots(4, 1, figsize=(15, 9.6), sharex=True,
@@ -102,7 +103,7 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
                 ha="center", va="bottom", fontsize=8.5, color=C_INK)
     ax.set_ylabel("시간별 전력수요 (GW)", color=C_MUTED)
     ax.set_title(f"{year}년 {month}월 시간별 전력수요 — 실제 vs 예측", loc="left", fontsize=13, color=C_INK, pad=24)
-    ax.text(0, 1.02, f"예측 모델 {name}  ·  월 MAPE {mape:.2f}%  ·  월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  "
+    ax.text(0, 1.02, f"예측 모델 {name}  ·  월 MAPE {mape:.2f}%  ·  RMSPE {rmspe:.2f}%  ·  월평균기온 {y['평균기온(℃)'].mean():.1f}℃  ·  "
             f"쉬는 날 {int(y['쉬는날'].sum())}일 (회색 띠)", transform=ax.transAxes, fontsize=9, color=C_MUTED, va="bottom")
     ax.legend(loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
 
@@ -122,6 +123,7 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
             "＋ 예측이 높음\n"
             "－ 예측이 낮음\n\n"
             f"이달 MAPE {mape:.2f}%\n"
+            f"이달 RMSPE {rmspe:.2f}%\n"
             f"이달 평균 {err.mean():+.2f}%\n"
             f"▼ 일 MAPE 최대\n   {wd.day}일 {day_mape.max():.1f}%",
             transform=ax.transAxes, fontsize=8.5, color=C_MUTED, va="top", linespacing=1.35)
