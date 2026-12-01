@@ -20,7 +20,8 @@
 
 - 기상은 **실제 관측값**을 넣었습니다. 실제 운영처럼 예보값을 쓰면 정확도가 낮아집니다
   (기온 예보오차 ±1℃ 가정 시 LightGBM 1.92%, ±2℃ 가정 시 2.13%).
-- 숫자는 `notebooks/analysis_executed.ipynb`(노트북 전체 실행본)의 결과입니다.
+- 노트북(`notebooks/analysis.ipynb`)과 스크립트(`python run_all.py`)는 같은 데이터·같은 설정을 써서
+  **위 숫자와 결과 파일이 똑같이** 나옵니다(모든 모델의 시간별 예측값까지 일치하는 것을 확인했습니다).
 
 ### 하이퍼파라미터 튜닝 (노트북 3-8)
 - **방법**: Optuna(TPE) 50회 탐색. 2025년은 튜닝에 쓰지 않고, 2020–2024 안에서 **연도별 시계열 교차검증**
@@ -62,8 +63,9 @@
 ## 결과 파일
 | 파일 | 내용 |
 |---|---|
-| `notebooks/analysis.ipynb` | 분석 노트북(코드만). 0-2에서 데이터 경로를 지정하고 위에서부터 실행 |
-| `notebooks/analysis_executed.ipynb` | 위 노트북을 실제 데이터로 끝까지 실행한 **결과 보관본**(표·그래프 포함) |
+| `notebooks/analysis.ipynb` | 분석 노트북(설명 + 코드). 위에서부터 실행하면 아래 결과 파일을 모두 다시 만듦 |
+| `notebooks/analysis_executed.ipynb` | 위 노트북을 끝까지 실행한 **결과 보관본**(표·그래프 포함, 실행 없이 바로 보기) |
+| `outputs/모델비교_결과.csv` | 모델별 2025 MAPE (위 최종 결과 표) |
 | `outputs/2025_시간별_실제_예측.csv` | 2025년 시간별 실제 수요와 모델별 예측값(naive·선형회귀·LightGBM·튜닝 LightGBM) |
 | `outputs/일별_설명변수_전력수요.csv` | 하루 한 줄: 공휴일·쉬는 날·연휴 길이/위치·연속공휴일수, 평균기온·냉/난방도일·습도·일사·강수, 일평균·일최대 수요 |
 | `outputs/월별_요약.csv` | 월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요 |
@@ -82,41 +84,58 @@ python src/plot_outputs.py --model ols_lag
 ```
 
 ## 실행 방법
-### 노트북 (최종 결과 재현)
-1. 필요한 패키지를 설치합니다.
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. `data/raw/`의 두 ZIP을 풀고, 노트북 0-2의 `DEMAND_DIR`, `WEATHER_DIR`를 그 폴더로 지정합니다.
-3. `notebooks/analysis.ipynb`를 위에서부터 실행합니다. 3-8 튜닝 때문에 전체 약 25분 걸립니다(튜닝 제외 1분 안팎).
-
-### 스크립트 버전
+먼저 필요한 패키지를 설치합니다(Python 3.10 이상).
 ```bash
-python run_all.py          # EDA + 모델 비교
-python src/eda.py          # 탐색적 분석만
-python src/models.py       # 모델 비교만
+pip install -r requirements.txt
 ```
-결과는 `outputs/figures/`(그림), `outputs/tables/`(표)에 생성됩니다.
-스크립트 버전은 노트북과 일부 설정이 다릅니다(LightGBM을 로그 수요로 학습, 튜닝 파라미터 미반영).
-그래서 숫자가 위 최종 결과와 조금 다를 수 있습니다.
+데이터 경로는 고칠 필요가 없습니다. 저장소의 `data/` 를 그대로 씁니다.
+
+### 노트북 (설명과 함께 보기)
+`notebooks/analysis.ipynb`를 열어 위에서부터 실행합니다.
+- 처음 실행할 때 `data/raw/`의 ZIP을 자동으로 풀고, 결과를 `outputs/`에 저장합니다.
+- 전체 약 25분(대부분 3-8 튜닝). 3-8 셀의 `RUN_TUNING = False`로 바꾸면 2분 안팎이며 결과는 같습니다.
+
+### 스크립트 (결과만 빠르게 다시 만들기)
+```bash
+python run_all.py
+```
+약 1분. EDA → 모델 비교(튜닝 파라미터 포함) → 요약표 → 그래프 순서로 `outputs/`를 다시 만듭니다.
+튜닝까지 처음부터 다시 하려면(약 20–25분):
+```bash
+python run_all.py --tune
+```
+단계별로 실행할 수도 있습니다.
+```bash
+python src/prepare_data.py   # 원본 ZIP → data/merged.csv
+python src/eda.py            # 탐색적 분석 → outputs/tables/eda_stats.json, outputs/figures/
+python src/models.py         # 모델 비교 → outputs/모델비교_결과.csv, outputs/2025_시간별_실제_예측.csv
+python src/tables.py         # 요약표 → outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv
+python src/plot_outputs.py   # 그래프 → outputs/그래프*.png
+python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/tuning_result.json
+```
+`outputs/figures/`, `outputs/tables/`는 보조 그림·표라 저장소에는 올리지 않습니다(실행하면 생성).
 
 ## 폴더 구조
 ```
-├─ run_all.py               # 스크립트 버전 전체 실행
+├─ run_all.py               # 스크립트 버전 전체 실행 (노트북과 같은 결과)
+├─ requirements.txt
 ├─ src/
-│   ├─ config.py            # 경로·상수(검증연도, 기준온도, 색상, LGBM 파라미터)
-│   ├─ features.py          # 변수 생성(HDD/CDD, 연휴 길이, 과거수요 등) — EDA·모델 공용
-│   ├─ eda.py               # 탐색적 분석
-│   ├─ models.py            # 모델 비교
-│   ├─ plot_outputs.py      # outputs/ 의 표(CSV) → 그래프(PNG)
-│   └─ prepare_data.py      # 원자료 ZIP/CSV → data/merged.csv 재생성
+│   ├─ config.py            # 경로·상수(검증연도, 기준온도, LightGBM 기본·튜닝 파라미터)
+│   ├─ prepare_data.py      # 원본 ZIP → data/merged.csv (노트북 1장과 같은 정리)
+│   ├─ features.py          # 변수 생성(HDD/CDD, 연휴 길이, 과거수요 등) — EDA·모델·표 공용
+│   ├─ eda.py               # 탐색적 분석 (노트북 2장)
+│   ├─ models.py            # 모델 비교 (노트북 3장)
+│   ├─ tune.py              # 하이퍼파라미터 튜닝 (노트북 3-8)
+│   ├─ tables.py            # 일별·월별 요약표 (노트북 3-1-1)
+│   ├─ plot_outputs.py      # 요약표·예측 CSV → 그래프 (노트북 3-1-2, 3-9 도 이 함수를 사용)
+│   └─ util.py              # 한글 글꼴, MAPE
 ├─ data/
 │   ├─ merged.csv           # 분석용 병합 데이터셋(2020–2025 시간별)
 │   └─ raw/                 # 원본 ZIP(기상청 ASOS, 전력거래소 전력수요)
 ├─ notebooks/
-│   ├─ analysis.ipynb       # 분석 노트북(코드)
+│   ├─ analysis.ipynb           # 분석 노트북(설명 + 코드)
 │   └─ analysis_executed.ipynb  # 실행 결과 보관본
-└─ outputs/                 # 결과 표(CSV)·그래프(PNG)
+└─ outputs/                 # 결과 표(CSV)·그래프(PNG) — 노트북·run_all.py 가 같은 파일을 만듦
 ```
 
 ## 데이터
@@ -125,7 +144,8 @@ python src/models.py       # 모델 비교만
 - `data/merged.csv`: 시간별(시각끝 기준) `demand`(MW) + 기상(`temp, humid, wind, sun, rad, rain, cloud`)
   + 달력(`date, hour, dow, holiday, offday`).
 - 원본 ZIP(`data/raw/전국_기상데이터.zip`, `data/raw/전력수요_자료.zip`)에서
-  `python src/prepare_data.py`로 `merged.csv`를 다시 만들 수 있습니다.
+  `python src/prepare_data.py`로 `merged.csv`를 다시 만들 수 있습니다. 노트북 1장과 같은 방법으로 정리하며,
+  반올림하지 않아 노트북이 만드는 데이터와 값이 똑같습니다.
 - 2025년 12월 31일 24시 한 시간은 원본 기상자료에 없어 검증에서 빠집니다(8,759시간).
 
 ## 모델
@@ -141,5 +161,4 @@ python src/models.py       # 모델 비교만
   공휴일 학습 가중치, 공휴일 오차를 함께 줄이는 튜닝 목표.
 - **태양광 설비용량 자료**: 자가용·비계량 태양광의 월별 설비용량 × 일사량으로 추정 자가발전량을 만들어 반영
   (3–4월 과대예측 치우침과 이후 연도 예측에 도움 예상).
-- 튜닝 파라미터를 `src/config.py`(스크립트 버전)에도 반영.
 - 기상청 단기예보 연동, 매일 자동 보고(별도 프로젝트).

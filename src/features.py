@@ -20,7 +20,8 @@ def _runs(flag):
 
 
 def load_merged(path):
-    df = pd.read_csv(path)
+    # round_trip: CSV에 쓴 실수를 비트 단위까지 그대로 읽음 (노트북과 결과를 똑같이 맞추기 위해 필요)
+    df = pd.read_csv(path, float_precision="round_trip")
     df["datetime"] = pd.to_datetime(df["datetime"])
     df["date"] = pd.to_datetime(df["date"])
     return df.set_index("datetime").sort_index()

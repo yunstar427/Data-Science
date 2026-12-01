@@ -1,5 +1,8 @@
 원본 데이터 (압축)
-- 전국_기상데이터.zip : 기상청 ASOS 시간자료 (연도별 CSV)
-- 전력수요_자료.zip   : 전력거래소 시간별 전국 전력수요량 (연도별 CSV)
+- 전력수요_자료.zip   : 전력거래소(KPX) 시간별 전국 전력수요량 (2020–2025, 연도별 CSV)
+- 전국_기상데이터.zip : 기상청 ASOS 시간자료 (2020–2025, 97개 지점, 연도별 CSV)
 
-재생성:  python src/prepare_data.py  → data/merged.csv
+압축을 직접 풀 필요는 없습니다.
+- 노트북(notebooks/analysis.ipynb)은 처음 실행할 때 이 폴더에 자동으로 풉니다.
+- python src/prepare_data.py 는 ZIP 을 바로 읽어 data/merged.csv 를 다시 만듭니다.
+(ZIP 안의 한글 파일명은 윈도우 형식(cp949)입니다. 일반 압축 프로그램에서 이름이 깨져 보이면 위 두 방법을 쓰세요.)
