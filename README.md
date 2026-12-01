@@ -61,18 +61,22 @@
   2025 추석 10/6 하루 오차 10.4% → 5.2%.
 
 ## 결과 파일
+결과는 **튜닝 목표(실험)별 폴더**로 나눠 저장합니다. 새 실험이 기존 결과를 덮어쓰지 않습니다.
+- `outputs/공통/` — 모델과 무관한 결과(설명변수 요약표, 그래프 2~4, EDA). 어떤 실험이든 같음
+- `outputs/MAPE/` — **튜닝 목표 = MAPE**인 모델(이 README의 최종 결과)의 모델 비교·시간별 예측·그래프 1
+
 | 파일 | 내용 |
 |---|---|
 | `notebooks/analysis.ipynb` | 분석 노트북(설명 + 코드). 위에서부터 실행하면 아래 결과 파일을 모두 다시 만듦 |
 | `notebooks/analysis_executed.ipynb` | 위 노트북을 끝까지 실행한 **결과 보관본**(표·그래프 포함, 실행 없이 바로 보기) |
-| `outputs/모델비교_결과.csv` | 모델별 2025 MAPE (위 최종 결과 표) |
-| `outputs/2025_시간별_실제_예측.csv` | 2025년 시간별 실제 수요와 모델별 예측값(naive·선형회귀·LightGBM·튜닝 LightGBM) |
-| `outputs/일별_설명변수_전력수요.csv` | 하루 한 줄: 공휴일·쉬는 날·연휴 길이/위치·연속공휴일수, 평균기온·냉/난방도일·습도·일사·강수, 일평균·일최대 수요 |
-| `outputs/월별_요약.csv` | 월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요 |
-| `outputs/그래프1_월별/그래프1_2025-01~12.png` | 2025년 **매일 시간별 실제 vs 예측(튜닝 LightGBM)**, 예측 오차(%), 냉·난방도일, 연휴 — 한 달에 한 장(12장, y축 통일) |
-| `outputs/그래프2_월별_수요_도일.png` | 2020–2025 월별 수요와 냉·난방도일 |
-| `outputs/그래프3_기온_수요.png` | 기온–수요 U자형(평일/쉬는 날), 냉·난방 기준온도 |
-| `outputs/그래프4_연휴_수요.png` | 쉬는 날 길이·위치별 수요 수준(같은 달 평일 = 100) |
+| `outputs/MAPE/모델비교_결과.csv` | 모델별 2025 MAPE (위 최종 결과 표) |
+| `outputs/MAPE/2025_시간별_실제_예측.csv` | 2025년 시간별 실제 수요와 모델별 예측값(naive·선형회귀·LightGBM·튜닝 LightGBM) |
+| `outputs/공통/일별_설명변수_전력수요.csv` | 하루 한 줄: 공휴일·쉬는 날·연휴 길이/위치·연속공휴일수, 평균기온·냉/난방도일·습도·일사·강수, 일평균·일최대 수요 |
+| `outputs/공통/월별_요약.csv` | 월별 평균기온·도일 합계·공휴일/쉬는 날 수·평균/최대 수요 |
+| `outputs/MAPE/그래프1_월별/그래프1_2025-01~12.png` | 2025년 **매일 시간별 실제 vs 예측(튜닝 LightGBM)**, 예측 오차(%), 냉·난방도일, 연휴 — 한 달에 한 장(12장, y축 통일) |
+| `outputs/공통/그래프2_월별_수요_도일.png` | 2020–2025 월별 수요와 냉·난방도일 |
+| `outputs/공통/그래프3_기온_수요.png` | 기온–수요 U자형(평일/쉬는 날), 냉·난방 기준온도 |
+| `outputs/공통/그래프4_연휴_수요.png` | 쉬는 날 길이·위치별 수요 수준(같은 달 평일 = 100) |
 
 그래프는 표(CSV)만 있으면 몇 초 만에 다시 그릴 수 있습니다(원본 데이터 불필요):
 ```bash
@@ -92,14 +96,14 @@ pip install -r requirements.txt
 
 ### 노트북 (설명과 함께 보기)
 `notebooks/analysis.ipynb`를 열어 위에서부터 실행합니다.
-- 처음 실행할 때 `data/raw/`의 ZIP을 자동으로 풀고, 결과를 `outputs/`에 저장합니다.
+- 처음 실행할 때 `data/raw/`의 ZIP을 자동으로 풀고, 결과를 `outputs/공통/`, `outputs/MAPE/`에 저장합니다.
 - 전체 약 25분(대부분 3-8 튜닝). 3-8 셀의 `RUN_TUNING = False`로 바꾸면 2분 안팎이며 결과는 같습니다.
 
 ### 스크립트 (결과만 빠르게 다시 만들기)
 ```bash
 python run_all.py
 ```
-약 1분. EDA → 모델 비교(튜닝 파라미터 포함) → 요약표 → 그래프 순서로 `outputs/`를 다시 만듭니다.
+약 1분. EDA → 모델 비교(튜닝 파라미터 포함) → 요약표 → 그래프 순서로 `outputs/공통/`, `outputs/MAPE/`를 다시 만듭니다.
 튜닝까지 처음부터 다시 하려면(약 20–25분):
 ```bash
 python run_all.py --tune
@@ -107,13 +111,13 @@ python run_all.py --tune
 단계별로 실행할 수도 있습니다.
 ```bash
 python src/prepare_data.py   # 원본 ZIP → data/merged.csv
-python src/eda.py            # 탐색적 분석 → outputs/tables/eda_stats.json, outputs/figures/
-python src/models.py         # 모델 비교 → outputs/모델비교_결과.csv, outputs/2025_시간별_실제_예측.csv
-python src/tables.py         # 요약표 → outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv
-python src/plot_outputs.py   # 그래프 → outputs/그래프*.png
-python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/tuning_result.json
+python src/eda.py            # 탐색적 분석 → outputs/공통/tables/eda_stats.json, outputs/공통/figures/
+python src/models.py         # 모델 비교 → outputs/MAPE/모델비교_결과.csv, outputs/MAPE/2025_시간별_실제_예측.csv
+python src/tables.py         # 요약표 → outputs/공통/일별_설명변수_전력수요.csv, outputs/공통/월별_요약.csv
+python src/plot_outputs.py   # 그래프 → outputs/MAPE/그래프1_월별/, outputs/공통/그래프2~4
+python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/MAPE/tables/tuning_result.json
 ```
-`outputs/figures/`, `outputs/tables/`는 보조 그림·표라 저장소에는 올리지 않습니다(실행하면 생성).
+각 폴더의 `figures/`, `tables/`는 보조 그림·표라 저장소에는 올리지 않습니다(실행하면 생성).
 
 ## 폴더 구조
 ```
@@ -136,6 +140,8 @@ python src/tune.py           # 하이퍼파라미터 튜닝 → outputs/tables/t
 │   ├─ analysis.ipynb           # 분석 노트북(설명 + 코드)
 │   └─ analysis_executed.ipynb  # 실행 결과 보관본
 └─ outputs/                 # 결과 표(CSV)·그래프(PNG) — 노트북·run_all.py 가 같은 파일을 만듦
+    ├─ 공통/                # 모델과 무관: 설명변수 요약표, 그래프 2~4
+    └─ MAPE/                # 튜닝 목표 MAPE 모델: 모델 비교, 시간별 예측, 그래프 1(월별 12장)
 ```
 
 ## 데이터

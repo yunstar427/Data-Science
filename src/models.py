@@ -5,10 +5,10 @@
 모델: 기준선(naive), 선형회귀(±로그, ±과거수요), LightGBM(±과거수요, 기본/튜닝 파라미터).
 
 저장:
-  outputs/모델비교_결과.csv          모델별 MAPE (시간별·일 최대·평일·주말·공휴일·여름)
-  outputs/2025_시간별_실제_예측.csv   검증 연도 시간별 실제 수요와 모델별 예측값
-  outputs/tables/*.csv              로그 전후, 연휴 변수 전후, 월별 MAPE, 오차 큰 날, 변수 중요도
-  outputs/figures/05~07_*.png       모델 비교, 변수 중요도, 추석 주간
+  outputs/MAPE/모델비교_결과.csv          모델별 MAPE (시간별·일 최대·평일·주말·공휴일·여름)
+  outputs/MAPE/2025_시간별_실제_예측.csv   검증 연도 시간별 실제 수요와 모델별 예측값
+  outputs/MAPE/tables/*.csv              로그 전후, 연휴 변수 전후, 월별 MAPE, 오차 큰 날, 변수 중요도
+  outputs/MAPE/figures/05~07_*.png       모델 비교, 변수 중요도, 추석 주간
 """
 import numpy as np
 import pandas as pd
@@ -78,13 +78,13 @@ def run():
         r["일 최대"] = float((abs(peak.q - peak.a) / peak.a).mean() * 100)
         rows[k] = r
     result = pd.DataFrame(rows).T[["시간별", "일 최대", "평일", "주말·휴일", "공휴일만", "여름(7–8월)"]]
-    result.round(3).to_csv(cfg.OUT / "모델비교_결과.csv", encoding="utf-8-sig")
+    result.round(3).to_csv(cfg.EXP / "모델비교_결과.csv", encoding="utf-8-sig")
     te[["demand"] + PRED_COLS].round(0).astype(int).rename_axis("datetime").to_csv(
-        cfg.OUT / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv", encoding="utf-8-sig")
+        cfg.EXP / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv", encoding="utf-8-sig")
 
     # ---- 로그 전후(ols_lag) ----
     log_cmp = result.loc[["ols_lag", "ols_lag_log"]]
-    log_cmp.round(3).to_csv(cfg.TBL / "log_comparison.csv", encoding="utf-8-sig")
+    log_cmp.round(3).to_csv(cfg.EXP_TBL / "log_comparison.csv", encoding="utf-8-sig")
 
     # ---- 연휴 변수 전/후 (기본 파라미터 LightGBM, 노트북 3-7) ----
     base_feats = [f for f in F.GBM_FULL if f not in F.STREAK]
@@ -97,20 +97,20 @@ def run():
         "연휴변수_추가": {"시간별": mape(te.gbm.values, y), "공휴일": mape(te.gbm.values[hol], y[hol]),
                      "주말·휴일": mape(te.gbm.values[off], y[off]), "추석 10/6": mape(te.gbm.values[chk], y[chk])},
     }).T.round(3)
-    streak_cmp.to_csv(cfg.TBL / "streak_comparison.csv", encoding="utf-8-sig")
+    streak_cmp.to_csv(cfg.EXP_TBL / "streak_comparison.csv", encoding="utf-8-sig")
 
     # ---- 월별 / 가장 틀린 날 (튜닝 LightGBM) ----
     monthly = te.groupby("month").apply(
         lambda d: pd.Series({k: mape(d[k].values, d.demand.values) for k in ["ols_lag_log", "gbm", "gbm_tuned"]})).round(2)
-    monthly.to_csv(cfg.TBL / "monthly_mape.csv", encoding="utf-8-sig")
+    monthly.to_csv(cfg.EXP_TBL / "monthly_mape.csv", encoding="utf-8-sig")
     te["ape"] = abs(te.gbm_tuned - te.demand) / te.demand * 100
     worst = te.groupby("date").ape.mean().nlargest(8).round(2)
-    worst.to_csv(cfg.TBL / "worst_days.csv", encoding="utf-8-sig")
+    worst.to_csv(cfg.EXP_TBL / "worst_days.csv", encoding="utf-8-sig")
 
     # ---- 변수 중요도 (튜닝 LightGBM) ----
     imp = pd.Series(gbm_tuned.booster_.feature_importance("gain"), index=F.GBM_FULL)
     imp = (imp / imp.sum() * 100).sort_values(ascending=False).round(2)
-    imp.to_csv(cfg.TBL / "feature_importance.csv", encoding="utf-8-sig")
+    imp.to_csv(cfg.EXP_TBL / "feature_importance.csv", encoding="utf-8-sig")
 
     # ================= 그림 =================
     order = ["naive", "ols", "ols_lag_log", "gbm_nolag", "gbm", "gbm_tuned"]
@@ -121,13 +121,13 @@ def run():
         ax.text(v + 0.05, i, f"{v:.2f}%", va="center", fontsize=9)
     ax.set(xlim=(0, 8), xlabel="시간별 MAPE (%)", title=f"{cfg.TEST_YEAR}년 모델별 오차 (낮을수록 정확)")
     ax.grid(axis="x", alpha=0.3); fig.tight_layout()
-    fig.savefig(cfg.FIG / "05_model_comparison.png"); plt.close(fig)
+    fig.savefig(cfg.EXP_FIG / "05_model_comparison.png"); plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
     top = imp.head(10)[::-1]
     ax.barh(top.index, top.values, color=[C["slate"] if "lag" in k else C["amber"] for k in top.index])
     ax.set(xlabel="중요도 (gain, %)", title="튜닝 LightGBM 변수 중요도 상위 10"); ax.grid(axis="x", alpha=0.3)
-    fig.tight_layout(); fig.savefig(cfg.FIG / "06_feature_importance.png"); plt.close(fig)
+    fig.tight_layout(); fig.savefig(cfg.EXP_FIG / "06_feature_importance.png"); plt.close(fig)
 
     wk = te[(te.date >= f"{cfg.TEST_YEAR}-10-01") & (te.date <= f"{cfg.TEST_YEAR}-10-12")].sort_values(["date", "hour"])
     x = np.arange(len(wk))
@@ -138,7 +138,7 @@ def run():
     ax.set(ylabel="수요 (GW)", title=f"{cfg.TEST_YEAR}년 10월 1-12일(추석 연휴) 실제 vs 예측")
     ax.set_xticks(x[::24]); ax.set_xticklabels([f"10/{d.day}" for d in wk.date[::24]])
     ax.legend(); ax.grid(alpha=0.3); fig.tight_layout()
-    fig.savefig(cfg.FIG / "07_chuseok_week.png"); plt.close(fig)
+    fig.savefig(cfg.EXP_FIG / "07_chuseok_week.png"); plt.close(fig)
 
     print(f"\n[모델] {cfg.TEST_YEAR}년 MAPE(%)")
     print(result.round(3).to_string())
@@ -146,7 +146,7 @@ def run():
     print(f"[모델] 연휴변수 전후(LightGBM) 공휴일: {streak_cmp.loc['연휴변수_없음','공휴일']:.3f}% → "
           f"{streak_cmp.loc['연휴변수_추가','공휴일']:.3f}%, 추석 10/6: {streak_cmp.loc['연휴변수_없음','추석 10/6']:.2f}% → "
           f"{streak_cmp.loc['연휴변수_추가','추석 10/6']:.2f}%")
-    print("[모델] 저장 →", cfg.OUT / "모델비교_결과.csv", "|", cfg.OUT / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv")
+    print("[모델] 저장 →", cfg.EXP / "모델비교_결과.csv", "|", cfg.EXP / f"{cfg.TEST_YEAR}_시간별_실제_예측.csv")
     return result
 
 

@@ -5,7 +5,7 @@ LightGBM 하이퍼파라미터 튜닝 (노트북 3-8 과 같은 방법). 약 20�
 - Optuna(TPE, seed 42) 50회, 트리 개수는 early stopping 으로 결정
 - 검증 연도(2025)는 쓰지 않는다
 
-결과는 outputs/tables/tuning_result.json 에 저장된다.
+결과는 outputs/MAPE/tables/tuning_result.json 에 저장된다.
 src/config.py 의 LGBM_TUNED 가 이 결과(2025-12 실행)를 담고 있으며, 모델 비교(models.py)는 그 값을 쓴다.
 사용:  python src/tune.py
 """
@@ -68,7 +68,7 @@ def run(n_trials=50):
     out = dict(cv_years=CV_YEARS, base_cv_mape=[round(s, 3) for s in base_scores],
                best_cv_mape=round(study.best_value, 3), best_fold_mape=study.best_trial.user_attrs["fold_mape"],
                best_params=best)
-    (cfg.TBL / "tuning_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    (cfg.EXP_TBL / "tuning_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"튜닝 후 교차검증 MAPE: {study.best_value:.3f}%  (연도별 {out['best_fold_mape']})")
     print("최적 파라미터:", best)
     print("→ src/config.py 의 LGBM_TUNED 와 다르면 그 값을 바꾼 뒤 models.py 를 다시 실행하세요.")

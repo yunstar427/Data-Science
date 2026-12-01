@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""탐색적 분석(EDA, 노트북 2장과 같은 계산): 기온·달력·시간대·일사량 효과를 수치(outputs/tables/eda_stats.json)와 그림으로 저장."""
+"""탐색적 분석(EDA, 노트북 2장과 같은 계산): 기온·달력·시간대·일사량 효과를 수치(outputs/공통/tables/eda_stats.json)와 그림(outputs/공통/figures)으로 저장."""
 import json
 import numpy as np
 import pandas as pd

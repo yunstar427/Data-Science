@@ -5,9 +5,18 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 OUT = ROOT / "outputs"
-FIG = OUT / "figures"
-TBL = OUT / "tables"
-for d in (FIG, TBL):
+
+# 결과 폴더 — 튜닝 목표(실험)별로 나눠 새 실험이 기존 결과를 덮어쓰지 않게 함
+#   outputs/공통/   모델과 무관: 설명변수 요약표, 그래프 2~4, EDA (figures/, tables/)
+#   outputs/MAPE/   튜닝 목표 = MAPE 인 모델의 결과: 모델 비교, 시간별 예측, 그래프 1, 모델 그림·표
+COMMON = OUT / "공통"
+FIG = COMMON / "figures"                  # EDA 보조 그림
+TBL = COMMON / "tables"                   # EDA 보조 표
+EXPERIMENT = "MAPE"                       # 현재 실험(튜닝 목표) 이름
+EXP = OUT / EXPERIMENT
+EXP_FIG = EXP / "figures"                 # 모델 보조 그림
+EXP_TBL = EXP / "tables"                  # 모델 보조 표·튜닝 결과
+for d in (FIG, TBL, EXP_FIG, EXP_TBL):
     d.mkdir(parents=True, exist_ok=True)
 
 MERGED = DATA / "merged.csv"              # 병합 데이터셋(demand+기상+달력)

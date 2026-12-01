@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """outputs/ 의 결과 표(CSV)를 그래프(PNG)로 바꿉니다. 원본 데이터·노트북 실행 없이 몇 초면 끝납니다.
 
-입력:  outputs/일별_설명변수_전력수요.csv, outputs/월별_요약.csv, outputs/2025_시간별_실제_예측.csv
-출력:  outputs/그래프1_월별/그래프1_2025-01.png … 2025-12.png
+입력:  outputs/공통/일별_설명변수_전력수요.csv, outputs/공통/월별_요약.csv, outputs/MAPE/2025_시간별_실제_예측.csv
+출력:  outputs/MAPE/그래프1_월별/그래프1_2025-01.png … 2025-12.png
          한 달에 한 장(12장): 매일 시간별 실제 수요 vs 예측 수요, 예측 오차, 냉·난방도일, 연휴
-       outputs/그래프2_월별_수요_도일.png … 그래프4_연휴_수요.png
+       outputs/공통/그래프2_월별_수요_도일.png … 그래프4_연휴_수요.png
 
 실행:  python src/plot_outputs.py                    (예측값 = 튜닝한 LightGBM)
        python src/plot_outputs.py --model ols_lag    (다른 모델의 예측값으로 그리기)
@@ -17,8 +17,10 @@ import numpy as np
 import pandas as pd
 from matplotlib import font_manager
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "outputs"
+import config as cfg
+
+COMMON = cfg.COMMON      # 설명변수 요약표·그래프 2~4 (모델과 무관)
+EXP = cfg.EXP            # 시간별 예측·그래프 1 (튜닝 목표별 실험 폴더, 현재 MAPE)
 HDD_BASE, CDD_BASE = 14.0, 19.5   # 노트북 2-3에서 찾은 난방/냉방 기준온도 (src/config.py 와 같음)
 
 # 색: 파랑=평일·최대수요·난방, 주황=쉬는날·평균수요, 빨강=냉방, 회색=주말·배경
@@ -44,9 +46,9 @@ def tidy(ax):
 
 
 def load():
-    dt = pd.read_csv(OUT / "일별_설명변수_전력수요.csv", encoding="utf-8-sig", parse_dates=["날짜"], index_col="날짜")
+    dt = pd.read_csv(COMMON / "일별_설명변수_전력수요.csv", encoding="utf-8-sig", parse_dates=["날짜"], index_col="날짜")
     dt["공휴일명"] = dt["공휴일명"].fillna("")
-    mt = pd.read_csv(OUT / "월별_요약.csv", encoding="utf-8-sig", index_col="월")
+    mt = pd.read_csv(COMMON / "월별_요약.csv", encoding="utf-8-sig", index_col="월")
     mt.index = pd.PeriodIndex(mt.index, freq="M").to_timestamp()
     return dt, mt
 
@@ -58,7 +60,7 @@ MODEL_NAMES = {"gbm_tuned": "LightGBM(튜닝)", "gbm": "LightGBM", "gbm_nolag": 
 
 def load_hourly():
     """시간별 실제·예측 수요. datetime 은 '그 시각까지 1시간'의 끝 시각(1시~24시 표기)"""
-    hr = pd.read_csv(OUT / "2025_시간별_실제_예측.csv", encoding="utf-8-sig", parse_dates=["datetime"], index_col="datetime")
+    hr = pd.read_csv(EXP / "2025_시간별_실제_예측.csv", encoding="utf-8-sig", parse_dates=["datetime"], index_col="datetime")
     return hr
 
 
@@ -315,7 +317,7 @@ def main():
     hr = load_hourly()
     year = (hr.index[0] - pd.Timedelta("1h")).year
 
-    month_dir = OUT / "그래프1_월별"
+    month_dir = EXP / "그래프1_월별"
     month_dir.mkdir(exist_ok=True)
     lim, dlim = hourly_limits(hr, args.model), daily_limits(dt, year)
     for month in range(1, 13):
@@ -330,9 +332,9 @@ def main():
         "그래프4_연휴_수요.png": fig_holiday(dt),
     }
     for name, fig in figs.items():
-        fig.savefig(OUT / name, dpi=150, bbox_inches="tight")
+        fig.savefig(COMMON / name, dpi=150, bbox_inches="tight")
         plt.close(fig)
-        print("저장:", OUT / name)
+        print("저장:", COMMON / name)
 
 
 if __name__ == "__main__":
