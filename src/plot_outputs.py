@@ -106,18 +106,25 @@ def fig_hourly_month(hr, dt, month, lim, dlim, model="gbm_tuned"):
             f"쉬는 날 {int(y['쉬는날'].sum())}일 (회색 띠)", transform=ax.transAxes, fontsize=9, color=C_MUTED, va="bottom")
     ax.legend(loc="upper left", bbox_to_anchor=(1.005, 1), frameon=False, fontsize=9)
 
+    # 예측 오차(%) = (예측 − 실제) ÷ 실제 × 100  →  + 는 예측이 실제보다 높음(과대), − 는 낮음(과소)
     ax = axes[1]
     ax.axhline(0, color=C_MUTED, lw=0.8)
     ax.fill_between(t, err, 0, color=C_GRAY, lw=0, step="mid")
     ax.plot(t, err, color="#5b6470", lw=0.6, drawstyle="steps-mid")
-    worst = err.groupby((h.index - pd.Timedelta("1h")).normalize()).apply(lambda e: e.abs().mean())
-    wd = worst.idxmax()
-    ax.annotate(f"오차 가장 큰 날 {wd.day}일\n(일평균 {worst.max():.1f}%)", (wd + pd.Timedelta("12h"), lim["err"][1] * 0.9),
-                ha="center", va="top", fontsize=8.5, color=C_INK,
-                bbox=dict(facecolor="white", edgecolor="#c8cdd4", boxstyle="round,pad=0.25", alpha=0.95), zorder=5)
+    # 일 MAPE(하루 24시간 |오차|의 평균)가 가장 큰 날: 데이터를 가리지 않도록 칸 위쪽 테두리에 ▼만 찍고 설명은 오른쪽 여백에
+    day_mape = err.abs().groupby((h.index - pd.Timedelta("1h")).normalize()).mean()
+    wd = day_mape.idxmax()
+    ax.plot(wd + pd.Timedelta("12h"), lim["err"][1], marker="v", ms=8, color=C_INK, clip_on=False, zorder=5)
     ax.set_ylim(*lim["err"])
     ax.set_ylabel("예측 오차 (%)", color=C_MUTED)
-    ax.text(1.005, 0.95, "＋ 예측이 높음\n－ 예측이 낮음", transform=ax.transAxes, fontsize=8.5, color=C_MUTED, va="top")
+    ax.text(1.005, 1.0,
+            "(예측-실제)÷실제\n"
+            "＋ 예측이 높음\n"
+            "－ 예측이 낮음\n\n"
+            f"이달 MAPE {mape:.2f}%\n"
+            f"이달 평균 {err.mean():+.2f}%\n"
+            f"▼ 일 MAPE 최대\n   {wd.day}일 {day_mape.max():.1f}%",
+            transform=ax.transAxes, fontsize=8.5, color=C_MUTED, va="top", linespacing=1.35)
 
     noon = y.index + pd.Timedelta("12h")
     ax = axes[2]
